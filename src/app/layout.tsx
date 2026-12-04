@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
-import { Archivo, Outfit, Plus_Jakarta_Sans } from 'next/font/google'
+import { Outfit, Plus_Jakarta_Sans } from 'next/font/google'
+import localFont from 'next/font/local'
 import './globals.css'
 import { Locator } from '@/components/locator'
 
@@ -21,9 +22,11 @@ const judul = Outfit({
 
 // Archivo tetap dipakai khusus untuk angka (`.angka`): figurnya tabular, jadi
 // kolom skor tetap rata walau isinya berganti tiap ketukan.
-const archivo = Archivo({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
+// Di-host sendiri: Google kini menyajikan Archivo lewat URL `/l/font?kit=…&…`
+// yang membuat next/font/google di Turbopack gagal membangun.
+const archivo = localFont({
+  src: './fonts/archivo-latin-wght.woff2',
+  weight: '100 900',
   variable: '--font-archivo',
   display: 'swap',
 })
