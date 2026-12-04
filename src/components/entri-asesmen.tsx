@@ -47,7 +47,8 @@ const JUDUL: Record<SlotAsesmen, string> = {
  * "akhir" memegang ASAS (semester 1) atau ASAT (semester 2).
  */
 export default function EntriAsesmen({ slot }: { slot: SlotAsesmen }) {
-  const { kelas, hasil, setButir, setModeAsesmen, setBandAsesmen } = useKelas();
+  const { kelas, hasil, setButir, setModeAsesmen, setBandAsesmen, setRentangAktifAsesmen } =
+    useKelas();
   const [fokus, setFokus] = useState(0);
 
   const asesmen = asesmenSlot(kelas, slot);
@@ -102,6 +103,8 @@ export default function EntriAsesmen({ slot }: { slot: SlotAsesmen }) {
           min={asesmen.bandMin}
           max={asesmen.bandMax}
           onUbah={(mn, mx) => setBandAsesmen(asesmen.id, mn, mx)}
+          aktif={asesmen.rentangAktif !== false}
+          onAktif={(v) => setRentangAktifAsesmen(asesmen.id, v)}
         />
       </div>
     </>

@@ -88,6 +88,10 @@ export function InputAngka({
  *
  * `padat` menyempitkan kedua kotak untuk tabel rapat, tempat satu kolom hanya
  * selebar sekitar 180px dan kotak 54px tidak muat berdampingan.
+ *
+ * Dengan `onAktif`, label RENTANG mendapat centang untuk menyalakan/mematikan
+ * rescale. Saat mati kedua kotak dikunci, tetapi angkanya tetap disimpan —
+ * mencentang lagi memulihkan rentang yang lama.
  */
 export function InputBand({
   min,
@@ -96,6 +100,8 @@ export function InputBand({
   label,
   padat = false,
   besar = false,
+  aktif = true,
+  onAktif,
 }: {
   min: number
   max: number
@@ -104,6 +110,8 @@ export function InputBand({
   padat?: boolean
   /** Setinggi `.tombol`, untuk diletakkan berdampingan dengan tombol. */
   besar?: boolean
+  aktif?: boolean
+  onAktif?: (aktif: boolean) => void
 }) {
   const kelas = padat
     ? 'band-input band-input-padat'
@@ -112,22 +120,47 @@ export function InputBand({
       : 'band-input'
   return (
     <div className={`flex items-center ${besar ? 'gap-2' : 'gap-[5px]'}`}>
-      {label && (
-        <span className={besar ? 'mikro' : 'mikro text-[0.6875rem] tracking-[0.06em]'}>{label}</span>
+      {onAktif ? (
+        <label
+          className="flex cursor-pointer items-center gap-[5px]"
+          title={aktif ? 'Matikan rentang: nilai dipakai apa adanya' : 'Nyalakan rentang'}
+        >
+          <input
+            type="checkbox"
+            className="centang-rentang"
+            checked={aktif}
+            onChange={(e) => onAktif(e.target.checked)}
+            aria-label="Aktifkan rentang"
+          />
+          {label && (
+            <span className={besar ? 'mikro' : 'mikro text-[0.6875rem] tracking-[0.06em]'}>{label}</span>
+          )}
+        </label>
+      ) : (
+        label && (
+          <span className={besar ? 'mikro' : 'mikro text-[0.6875rem] tracking-[0.06em]'}>{label}</span>
+        )
       )}
-      <InputAngka
-        nilai={min}
-        onUbah={(v) => onUbah(v, max)}
-        className={kelas}
-        aria-label="Rentang minimum"
-      />
-      <span className="text-[color:var(--color-redup)]">–</span>
-      <InputAngka
-        nilai={max}
-        onUbah={(v) => onUbah(min, v)}
-        className={kelas}
-        aria-label="Rentang maksimum"
-      />
+      <div
+        className={`flex items-center ${besar ? 'gap-2' : 'gap-[5px]'}`}
+        style={aktif ? undefined : { opacity: 0.4 }}
+      >
+        <InputAngka
+          nilai={min}
+          onUbah={(v) => onUbah(v, max)}
+          className={kelas}
+          disabled={!aktif}
+          aria-label="Rentang minimum"
+        />
+        <span className="text-[color:var(--color-redup)]">–</span>
+        <InputAngka
+          nilai={max}
+          onUbah={(v) => onUbah(min, v)}
+          className={kelas}
+          disabled={!aktif}
+          aria-label="Rentang maksimum"
+        />
+      </div>
     </div>
   )
 }

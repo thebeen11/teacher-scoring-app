@@ -186,7 +186,13 @@ export function kopLembar(kelas: Kelas, hasil: HasilKelas): [string, string][] {
     ['Semester', `${kelas.semester} · ${kelas.tahunAjaran}`],
     ['KKTP', String(kelas.kktp)],
     ['Bobot', `F ${b.formatif} · S ${b.sumatif} · AST ${b.tengah} · AAS ${b.akhir} · H ${b.kehadiran}`],
-    ['NA', `${d(naMin)}–${d(naMax)} → rentang ${kelas.naBandMin}–${kelas.naBandMax}`],
+    [
+      'NA',
+      `${d(naMin)}–${d(naMax)} → ` +
+        (kelas.naRentangAktif === false
+          ? 'tanpa rentang'
+          : `rentang ${kelas.naBandMin}–${kelas.naBandMax}`),
+    ],
     ['Tuntas', `${hasil.jumlahTuntas} · belum ${hasil.jumlahBelum}`],
   ]
 }

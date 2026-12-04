@@ -136,7 +136,7 @@ export default function TabelPadat({
   tampilkanRumus?: boolean;
   tampilkanKaki?: boolean;
 }) {
-  const { kelas, hasil, setSkor, setBand } = useKelas();
+  const { kelas, hasil, setSkor, setBand, setRentangAktif } = useKelas();
   const kolom = komponenOf(kelas, jenis);
 
   const [tabPilih, setTabPilih] = useState<string>(RINGKASAN);
@@ -446,6 +446,8 @@ export default function TabelPadat({
             min={kolomTerbuka.bandMin}
             max={kolomTerbuka.bandMax}
             onUbah={(mn, mx) => setBand(kolomTerbuka.id, mn, mx)}
+            aktif={kolomTerbuka.rentangAktif !== false}
+            onAktif={(v) => setRentangAktif(kolomTerbuka.id, v)}
           />
           {kolomAktif && (
             <div className="flex-none">
@@ -514,6 +516,7 @@ export default function TabelPadat({
       kolom={k}
       bounds={hasil.bounds[k.id] ?? [0, 0]}
       onBand={(mn, mx) => setBand(k.id, mn, mx)}
+      onAktif={(v) => setRentangAktif(k.id, v)}
     />
   );
 
@@ -763,11 +766,13 @@ function KepalaKolom({
   kolom,
   bounds,
   onBand,
+  onAktif,
   tanpaRentang = false,
 }: {
   kolom: Komponen;
   bounds: Rentang;
   onBand: (min: number, max: number) => void;
+  onAktif: (aktif: boolean) => void;
   /** Tab satu kolom: rentang dan maks/min sudah tampil di kartu kepala. */
   tanpaRentang?: boolean;
 }) {
@@ -800,6 +805,8 @@ function KepalaKolom({
           min={kolom.bandMin}
           max={kolom.bandMax}
           onUbah={onBand}
+          aktif={kolom.rentangAktif !== false}
+          onAktif={onAktif}
         />
       </div>
     </>

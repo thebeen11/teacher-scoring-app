@@ -67,7 +67,9 @@ export default function KopCetak({
           </strong>
           <span className="mikro"> → RENTANG </span>
           <strong className="angka">
-            {n(kelas.naBandMin, 0)}–{n(kelas.naBandMax, 0)}
+            {kelas.naRentangAktif === false
+              ? 'nonaktif'
+              : `${n(kelas.naBandMin, 0)}–${n(kelas.naBandMax, 0)}`}
           </strong>
         </div>
         <div className="ml-auto">

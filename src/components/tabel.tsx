@@ -74,15 +74,43 @@ export function KepalaBeku({ duaBaris = false }: { duaBaris?: boolean }) {
  * `onKlik` menjadikan sel nama satu tombol selebar sel — dipakai layar asesmen
  * untuk memilih siswa yang sedang dikemudikan.
  */
+/** Segitiga peringatan kecil di samping nama; teksnya muncul saat disorot. */
+function TandaPeringatan({ pesan }: { pesan: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width="14"
+      height="14"
+      className="shrink-0 text-[color:var(--color-bahaya)]"
+      role="img"
+      aria-label={pesan}
+    >
+      <title>{pesan}</title>
+      <path d="M8 1.5 15 14H1L8 1.5Z" fill="currentColor" />
+      <path d="M8 6v4" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="8" cy="12" r="0.9" fill="#fff" />
+    </svg>
+  )
+}
+
 export function SelBeku({
   no,
   nama,
   onKlik,
+  peringatan,
 }: {
   no: number
   nama: string
   onKlik?: () => void
+  /** Bila diisi, tanda peringatan tampil di samping nama dengan pesan ini. */
+  peringatan?: string
 }) {
+  const isi = (
+    <>
+      <span className="truncate">{nama}</span>
+      {peringatan && <TandaPeringatan pesan={peringatan} />}
+    </>
+  )
   return (
     <>
       <div
@@ -96,17 +124,17 @@ export function SelBeku({
           className="sel-padat sel-lipat beku beku-tepi text-[0.9375rem] font-semibold"
           style={{ left: KIRI_NAMA }}
           onClick={onKlik}
-          title={nama}
+          title={peringatan ? `${nama} — ${peringatan}` : nama}
         >
-          <span className="truncate">{nama}</span>
+          {isi}
         </button>
       ) : (
         <div
           className="sel-padat beku beku-tepi text-[0.9375rem] font-semibold"
           style={{ left: KIRI_NAMA }}
-          title={nama}
+          title={peringatan ? `${nama} — ${peringatan}` : nama}
         >
-          <span className="truncate">{nama}</span>
+          {isi}
         </div>
       )}
     </>

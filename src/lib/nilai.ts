@@ -12,6 +12,9 @@
  *   butir A/B/C --(A*wa + B*wb + C*wc)--> SKOR --rescale ke rentang--> nilai asesmen
  *   RT F, RT S, ASTS, ASAS/ASAT --bobot 4 bagian--> NA --rescale ke band--> NILAI RAPORT
  *
+ * Tiap rescale bisa dimatikan guru (rentangAktif / naRentangAktif = false);
+ * nilainya lalu dipakai apa adanya.
+ *
  * Dua sifat yang menentukan arsitektur aplikasi:
  *
  *  1. Min/maks bersifat SEKELAS. Mengubah satu sel menggeser nilai konversi
@@ -43,6 +46,8 @@ export type Komponen = {
   indukId: string | null
   bandMin: number
   bandMax: number
+  /** false = rentang dimatikan: konversi = skor mentah. Absen berarti aktif. */
+  rentangAktif?: boolean
 }
 
 export type Asesmen = {
@@ -55,6 +60,8 @@ export type Asesmen = {
   /** Rentang tujuan NILAI, sama seperti band kolom formatif/sumatif. */
   bandMin: number
   bandMax: number
+  /** false = rentang dimatikan: NILAI = SKOR apa adanya. Absen berarti aktif. */
+  rentangAktif?: boolean
 }
 
 export type Siswa = {
@@ -89,6 +96,8 @@ export type Kelas = {
   bobot: Bobot
   naBandMin: number
   naBandMax: number
+  /** false = rentang raport dimatikan: nilai akhir = NA + bonus. Absen berarti aktif. */
+  naRentangAktif?: boolean
   sumberMinMaks: SumberMinMaks
   siswa: Siswa[]
   komponen: Komponen[]
@@ -97,17 +106,15 @@ export type Kelas = {
   skorKomponen: Record<string, Record<string, number>>
   /** siswaId -> asesmenId -> butir A/B/C */
   skorAsesmen: Record<string, Record<string, ButirAsesmen>>
-  /** Total pertemuan semester (T) untuk nilai kehadiran; 0 = belum diisi. */
-  totalPertemuan: number
   /** siswaId -> isian nilai tambahan (kehadiran + keaktifan) */
   skorTambahan: Record<string, Tambahan>
 }
 
 /**
- * Isian mentah nilai tambahan satu siswa. Alpa tidak ada di sini: ia selalu
- * T − H − S − I, dihitung oleh hitungKehadiran().
+ * Isian mentah nilai tambahan satu siswa. Total pertemuan siswa itu adalah
+ * H + S + I + A, dihitung oleh hitungKehadiran().
  */
-export type Tambahan = { hadir: number; sakit: number; izin: number; keaktifan: number }
+export type Tambahan = { hadir: number; sakit: number; izin: number; alpa: number; keaktifan: number }
 
 export type Rentang = readonly [number, number]
 
@@ -129,6 +136,11 @@ export type Rentang = readonly [number, number]
 export function resc(v: number, mn: number, mx: number, a: number, b: number): number {
   if (mx === mn) return a
   return ((v - mn) * (b - a)) / (mx - mn) + a
+}
+
+/** Rentang dianggap aktif kecuali dimatikan secara eksplisit. */
+export function rentangAktif(v: boolean | undefined): boolean {
+  return v !== false
 }
 
 export function mean(xs: number[]): number {
@@ -188,6 +200,7 @@ export function tambahanMentah(kelas: Kelas, siswaId: string): Tambahan {
     hadir: angka(t?.hadir),
     sakit: angka(t?.sakit),
     izin: angka(t?.izin),
+    alpa: angka(t?.alpa),
     keaktifan: angka(t?.keaktifan),
   }
 }
@@ -195,9 +208,9 @@ export function tambahanMentah(kelas: Kelas, siswaId: string): Tambahan {
 // --------------------------------------------------------- nilai tambahan --
 
 export type HasilKehadiran = {
-  /** T − H − S − I; negatif bila isian melebihi total pertemuan. */
-  alpa: number
-  /** H + S + I ≤ T dan T > 0. */
+  /** Total pertemuan siswa ini: H + S + I + A. */
+  total: number
+  /** Total > 0. */
   valid: boolean
   /** Skor kehadiran berbobot (H 1 · S 0,5 · I 0,5 · A 0); null bila tidak valid. */
   nilai: number | null
@@ -206,23 +219,50 @@ export type HasilKehadiran = {
 }
 
 /**
- * NH = (H + 0,5·S + 0,5·I) ÷ T × 100.
+ * NH = (H + 0,5·S + 0,5·I) ÷ T × 100, dengan T = H + S + I + A.
  *
  * Ini skor berbobot, bukan persentase hadir — sakit dan izin tetap memberi
  * separuh kredit. Persentase hadir aktual dihitung terpisah supaya keduanya
  * tidak tertukar di layar. Tidak dibulatkan: pembulatan hanya di nilai akhir.
  */
-export function hitungKehadiran(t: Tambahan, totalPertemuan: number): HasilKehadiran {
-  const T = angka(totalPertemuan)
-  const alpa = T - t.hadir - t.sakit - t.izin
-  const valid = T > 0 && alpa >= 0
-  if (!valid) return { alpa, valid, nilai: null, persenHadir: null }
+export function hitungKehadiran(t: Tambahan): HasilKehadiran {
+  const T = t.hadir + t.sakit + t.izin + t.alpa
+  const valid = T > 0
+  if (!valid) return { total: T, valid, nilai: null, persenHadir: null }
   return {
-    alpa,
+    total: T,
     valid,
     nilai: ((t.hadir + 0.5 * t.sakit + 0.5 * t.izin) / T) * 100,
     persenHadir: (t.hadir / T) * 100,
   }
+}
+
+/**
+ * Total pertemuan tiap siswa semestinya sama dalam satu kelas. Acuan adalah
+ * total yang paling banyak dipakai (seri: yang terbesar); siswa yang belum
+ * diisi sama sekali (total 0) diabaikan. `beda` berisi siswa yang totalnya
+ * menyimpang dari acuan — hanya untuk peringatan, nilainya tetap dihitung.
+ */
+export function cekPertemuan(kelas: Kelas): { acuan: number | null; beda: Set<string> } {
+  const total = new Map<string, number>()
+  const frek = new Map<number, number>()
+  for (const s of kelas.siswa) {
+    const T = hitungKehadiran(tambahanMentah(kelas, s.id)).total
+    if (T <= 0) continue
+    total.set(s.id, T)
+    frek.set(T, (frek.get(T) ?? 0) + 1)
+  }
+  let acuan: number | null = null
+  let maks = 0
+  for (const [T, f] of frek) {
+    if (f > maks || (f === maks && acuan !== null && T > acuan)) {
+      acuan = T
+      maks = f
+    }
+  }
+  const beda = new Set<string>()
+  for (const [id, T] of total) if (T !== acuan) beda.add(id)
+  return { acuan, beda }
 }
 
 /** Bonus maksimum keaktifan. */
@@ -400,7 +440,7 @@ export function hitungAsesmen(butir: ButirAsesmen, a: Asesmen, bd: Rentang): Has
     butir,
     total,
     bounds: bd,
-    nilai: resc(total, bd[0], bd[1], a.bandMin, a.bandMax),
+    nilai: rentangAktif(a.rentangAktif) ? resc(total, bd[0], bd[1], a.bandMin, a.bandMax) : total,
   }
 }
 
@@ -413,7 +453,9 @@ export function hitungSiswa(kelas: Kelas, siswa: Siswa, peta: PetaBounds): Hasil
         komponen: k,
         mentah,
         bounds: bd,
-        konversi: resc(mentah, bd[0], bd[1], k.bandMin, k.bandMax),
+        konversi: rentangAktif(k.rentangAktif)
+          ? resc(mentah, bd[0], bd[1], k.bandMin, k.bandMax)
+          : mentah,
         sub: subOf(kelas, k.id).map((s) => ({
           komponen: s,
           mentah: skorMentah(kelas, siswa.id, s.id),
@@ -437,9 +479,9 @@ export function hitungSiswa(kelas: Kelas, siswa: Siswa, peta: PetaBounds): Hasil
   const rtTengah = tengah.length ? mean(tengah.map((a) => a.nilai)) : null
   const rtAkhir = akhir.length ? mean(akhir.map((a) => a.nilai)) : null
 
-  // Kehadiran yang belum bisa dihitung (total pertemuan 0, atau isian melebihi
-  // T) keluar dari NA seperti bagian yang tidak ada — bukan terbaca nol.
-  const kehadiran = hitungKehadiran(tambahanMentah(kelas, siswa.id), kelas.totalPertemuan)
+  // Kehadiran yang belum diisi (total pertemuan 0) keluar dari NA seperti
+  // bagian yang tidak ada — bukan terbaca nol.
+  const kehadiran = hitungKehadiran(tambahanMentah(kelas, siswa.id))
 
   const na = hitungNA(kelas.bobot, {
     formatif: formatif.length ? rtF : null,
@@ -499,10 +541,13 @@ export function naRange(kelas: Kelas, grup: Kelas[] = [kelas]): Rentang {
  * ikut bergeser dan menelan sebagian bonusnya — bila semua siswa mendapat +5,
  * tidak ada raport yang berubah sama sekali. Hasilnya dibatasi RENTANG maks,
  * tetapi tidak pernah diturunkan: bonus tidak boleh mengurangi nilai siapa pun.
+ *
+ * Bila rentang raport dimatikan, NA dipakai apa adanya dan bonus dibatasi 100.
  */
 export function nilaiAkhir(na: number, rentang: Rentang, kelas: Kelas, bonus = 0): number {
-  const dasar = resc(na, rentang[0], rentang[1], kelas.naBandMin, kelas.naBandMax)
-  return Math.max(dasar, Math.min(dasar + bonus, kelas.naBandMax))
+  const aktif = rentangAktif(kelas.naRentangAktif)
+  const dasar = aktif ? resc(na, rentang[0], rentang[1], kelas.naBandMin, kelas.naBandMax) : na
+  return Math.max(dasar, Math.min(dasar + bonus, aktif ? kelas.naBandMax : 100))
 }
 
 export function nilaiRaport(na: number, rentang: Rentang, kelas: Kelas, bonus = 0): number {

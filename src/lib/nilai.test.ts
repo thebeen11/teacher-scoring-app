@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import fixture from './__fixtures__/viii-a.json'
 import {
   bonusKeaktifan,
+  cekPertemuan,
   hitungAsesmen,
   hitungKehadiran,
   hitungKelas,
@@ -118,7 +119,6 @@ function bangunKelas(): Kelas {
     asesmen,
     skorKomponen,
     skorAsesmen,
-    totalPertemuan: 0,
     skorTambahan: {},
   }
 }
@@ -523,28 +523,64 @@ describe('kelengkapanAsesmen', () => {
 })
 
 describe('nilai tambahan', () => {
-  const t = (hadir: number, sakit: number, izin: number) => ({ hadir, sakit, izin, keaktifan: 0 })
+  const t = (hadir: number, sakit: number, izin: number, alpa: number) => ({
+    hadir,
+    sakit,
+    izin,
+    alpa,
+    keaktifan: 0,
+  })
 
-  it('kehadiran berbobot sesuai contoh spesifikasi: 15 H, 2 S, 1 I dari 20', () => {
-    const h = hitungKehadiran(t(15, 2, 1), 20)
-    expect(h.alpa).toBe(2)
+  it('kehadiran berbobot sesuai contoh spesifikasi: 15 H, 2 S, 1 I, 2 A', () => {
+    const h = hitungKehadiran(t(15, 2, 1, 2))
+    expect(h.total).toBe(20)
     expect(h.valid).toBe(true)
     expect(h.nilai).toBeCloseTo(82.5)
     expect(h.persenHadir).toBeCloseTo(75)
   })
 
   it('total pertemuan 0 belum bisa dinilai', () => {
-    const h = hitungKehadiran(t(0, 0, 0), 0)
+    const h = hitungKehadiran(t(0, 0, 0, 0))
     expect(h.valid).toBe(false)
     expect(h.nilai).toBeNull()
     expect(h.persenHadir).toBeNull()
   })
 
-  it('isian melebihi total pertemuan ditandai tidak valid', () => {
-    const h = hitungKehadiran(t(18, 2, 1), 20)
-    expect(h.alpa).toBe(-1)
-    expect(h.valid).toBe(false)
-    expect(h.nilai).toBeNull()
+  it('hanya alpa: total terisi, nilai 0', () => {
+    const h = hitungKehadiran(t(0, 0, 0, 20))
+    expect(h.valid).toBe(true)
+    expect(h.nilai).toBe(0)
+  })
+
+  describe('cekPertemuan', () => {
+    const dasar = bangunKelas()
+    const [a, b, c, d] = dasar.siswa
+    const dengan = (isi: Record<string, ReturnType<typeof t>>): Kelas => ({ ...dasar, skorTambahan: isi })
+
+    it('semua total sama: tidak ada yang berbeda', () => {
+      const r = cekPertemuan(dengan({ [a.id]: t(18, 1, 1, 0), [b.id]: t(10, 5, 3, 2) }))
+      expect(r.acuan).toBe(20)
+      expect(r.beda.size).toBe(0)
+    })
+
+    it('siswa dengan total menyimpang dari kebanyakan ditandai', () => {
+      const r = cekPertemuan(
+        dengan({ [a.id]: t(20, 0, 0, 0), [b.id]: t(19, 0, 0, 1), [c.id]: t(18, 0, 0, 0) }),
+      )
+      expect(r.acuan).toBe(20)
+      expect([...r.beda]).toEqual([c.id])
+    })
+
+    it('siswa yang belum diisi diabaikan', () => {
+      const r = cekPertemuan(dengan({ [a.id]: t(20, 0, 0, 0), [d.id]: t(0, 0, 0, 0) }))
+      expect(r.beda.size).toBe(0)
+    })
+
+    it('kelas kosong tidak punya acuan', () => {
+      const r = cekPertemuan(dengan({}))
+      expect(r.acuan).toBeNull()
+      expect(r.beda.size).toBe(0)
+    })
   })
 
   it('bonus keaktifan 0,5 per skor, maksimal 10', () => {
@@ -572,8 +608,7 @@ describe('kehadiran di dalam NA', () => {
     const kelas: Kelas = {
       ...dasar,
       bobot: { ...dasar.bobot, kehadiran: 10 },
-      totalPertemuan: 20,
-      skorTambahan: { [s.id]: { hadir: 15, sakit: 2, izin: 1, keaktifan: 0 } },
+      skorTambahan: { [s.id]: { hadir: 15, sakit: 2, izin: 1, alpa: 2, keaktifan: 0 } },
     }
     const peta = hitungBounds(kelas)
     const naLama = hitungSiswa(dasar, s, peta).na
@@ -589,7 +624,7 @@ describe('bonus keaktifan di nilai akhir', () => {
   const denganSkor = (skor: Record<string, number>): Kelas => ({
     ...dasar,
     skorTambahan: Object.fromEntries(
-      Object.entries(skor).map(([id, k]) => [id, { hadir: 0, sakit: 0, izin: 0, keaktifan: k }]),
+      Object.entries(skor).map(([id, k]) => [id, { hadir: 0, sakit: 0, izin: 0, alpa: 0, keaktifan: k }]),
     ),
   })
 
@@ -626,5 +661,55 @@ describe('bonus keaktifan di nilai akhir', () => {
     const h = hitungKelas(denganSkor({ [bawah.siswa.id]: 20 }))
     const b = h.baris.find((x) => x.siswa.id === bawah.siswa.id)!
     expect(b.peringkat).toBeLessThan(bawah.peringkat)
+  })
+})
+
+describe('rentang nonaktif', () => {
+  it('kolom dengan rentang nonaktif memakai skor mentah apa adanya', () => {
+    const dasar = bangunKelas()
+    const kelas: Kelas = {
+      ...dasar,
+      komponen: dasar.komponen.map((k) => (k.id === 'f0' ? { ...k, rentangAktif: false } : k)),
+    }
+    const h = hitungKelas(kelas)
+    for (const b of h.baris) {
+      const f0 = b.formatif.find((c) => c.komponen.id === 'f0')!
+      expect(f0.konversi).toBe(f0.mentah)
+    }
+    // Kolom lain tidak ikut berubah.
+    const hDasar = hitungKelas(dasar)
+    expect(h.baris[0].formatif[1].konversi).toBeCloseTo(hDasar.baris[0].formatif[1].konversi)
+  })
+
+  it('asesmen dengan rentang nonaktif bernilai SKOR apa adanya', () => {
+    const a: Asesmen = {
+      id: 'ASTS', jenis: 'ASTS', mode: 'bagian', bobotA: 2, bobotB: 2, bobotC: 1,
+      bandMin: 80, bandMax: 100, rentangAktif: false,
+    }
+    const h = hitungAsesmen({ a: 9, b: 5, c: 15, skor: 0 }, a, [20, 60])
+    expect(h.total).toBe(43)
+    expect(h.nilai).toBe(43)
+  })
+
+  it('rentang raport nonaktif: nilai akhir = NA + bonus, dibatasi 100', () => {
+    const dasar = { ...bangunKelas(), naRentangAktif: false }
+    expect(nilaiAkhir(72.4, [50, 90], dasar)).toBe(72.4)
+    expect(nilaiAkhir(72.4, [50, 90], dasar, 5)).toBeCloseTo(77.4)
+    expect(nilaiAkhir(97, [50, 90], dasar, 10)).toBe(100)
+    const h = hitungKelas(dasar)
+    for (const b of h.baris) expect(b.nilaiAkhir).toBeCloseTo(b.na)
+  })
+
+  it('tanpa field rentang, hasilnya sama persis dengan rentang aktif', () => {
+    const dasar = bangunKelas()
+    const eksplisit: Kelas = {
+      ...dasar,
+      naRentangAktif: true,
+      komponen: dasar.komponen.map((k) => ({ ...k, rentangAktif: true })),
+      asesmen: dasar.asesmen.map((a) => ({ ...a, rentangAktif: true })),
+    }
+    expect(hitungKelas(eksplisit).baris.map((b) => b.nilaiAkhir)).toEqual(
+      hitungKelas(dasar).baris.map((b) => b.nilaiAkhir),
+    )
   })
 })

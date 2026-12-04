@@ -42,13 +42,14 @@ export default function HalamanSiswa() {
     b.kehadiran.nilai !== null ? { w: w.kehadiran, v: b.kehadiran.nilai } : null,
   ].filter((x) => x !== null);
   const penyebutNA = sukuNA.reduce((t, x) => t + x.w, 0);
+  const naTanpaRentang = kelas.naRentangAktif === false;
 
   const tahap = [
     {
       kode: b.formatif.length
         ? `${b.formatif[0].komponen.label}–${b.formatif.at(-1)!.komponen.label}`
         : "F",
-      label: "Formatif, tiap kolom direscale ke rentangnya",
+      label: "Formatif, tiap kolom direscale ke rentangnya (kecuali yang rentangnya nonaktif)",
       detail: `${b.formatif.map((c) => c.mentah).join(" · ")}  →  ${b.formatif
         .map((c) => n(c.konversi))
         .join(" · ")}`,
@@ -58,7 +59,7 @@ export default function HalamanSiswa() {
       kode: b.lingkup.length
         ? `${b.lingkup[0].komponen.label}–${b.lingkup.at(-1)!.komponen.label}`
         : "S",
-      label: "Nilai sumatif, rentang per kolom",
+      label: "Nilai sumatif, rentang per kolom (kecuali yang nonaktif)",
       detail: `${b.lingkup.map((c) => c.mentah).join(" · ")}  →  ${b.lingkup
         .map((c) => n(c.konversi))
         .join(" · ")}`,
@@ -73,21 +74,22 @@ export default function HalamanSiswa() {
             ? "Asesmen akhir semester"
             : "Asesmen akhir tahun",
       detail:
-        a.asesmen.mode === "langsung"
-          ? `SKOR ${n(a.total, 0)} diketik langsung → ` +
-            `skala ${n(a.bounds[0], 0)}–${n(a.bounds[1], 0)} → ${n(a.asesmen.bandMin, 0)}–${n(a.asesmen.bandMax, 0)}`
+        (a.asesmen.mode === "langsung"
+          ? `SKOR ${n(a.total, 0)} diketik langsung → `
           : `(${a.butir.a}×${a.asesmen.bobotA})+(${a.butir.b}×${a.asesmen.bobotB})+` +
-            `${a.butir.c === 0 ? "0" : a.butir.c} = ${n(a.total, 0)} → ` +
-            `skala ${n(a.bounds[0], 0)}–${n(a.bounds[1], 0)} → ${n(a.asesmen.bandMin, 0)}–${n(a.asesmen.bandMax, 0)}`,
+            `${a.butir.c === 0 ? "0" : a.butir.c} = ${n(a.total, 0)} → `) +
+        (a.asesmen.rentangAktif === false
+          ? "tanpa rentang, SKOR apa adanya"
+          : `skala ${n(a.bounds[0], 0)}–${n(a.bounds[1], 0)} → ${n(a.asesmen.bandMin, 0)}–${n(a.asesmen.bandMax, 0)}`),
       nilai: n(a.nilai),
     })),
     {
       kode: "H",
       label: "Kehadiran, kredit H 1 · S 0,5 · I 0,5 · A 0",
       detail:
-        kelas.totalPertemuan > 0
-          ? `H ${t.hadir} · S ${t.sakit} · I ${t.izin} · A ${b.kehadiran.alpa} dari ${kelas.totalPertemuan} pertemuan`
-          : "Total pertemuan belum diisi",
+        b.kehadiran.total > 0
+          ? `H ${t.hadir} · S ${t.sakit} · I ${t.izin} · A ${t.alpa} dari ${b.kehadiran.total} pertemuan`
+          : "Kehadiran belum diisi",
       nilai: b.kehadiran.nilai === null ? "—" : n(b.kehadiran.nilai),
     },
     {
@@ -99,13 +101,14 @@ export default function HalamanSiswa() {
     {
       kode: "RAPORT",
       label:
-        b.bonus > 0
-          ? "NA direscale ke rentang raport, + bonus keaktifan, dibulatkan"
-          : "NA direscale ke rentang raport, dibulatkan",
+        (naTanpaRentang ? "NA apa adanya (rentang nonaktif)" : "NA direscale ke rentang raport") +
+        (b.bonus > 0 ? ", + bonus keaktifan, dibulatkan" : ", dibulatkan"),
       detail:
-        `NA ${n(naMin)}–${n(naMax)}  →  rentang ${n(kelas.naBandMin, 0)}–${n(kelas.naBandMax, 0)}` +
+        (naTanpaRentang
+          ? `NA ${n(b.na)}, tanpa rentang`
+          : `NA ${n(naMin)}–${n(naMax)}  →  rentang ${n(kelas.naBandMin, 0)}–${n(kelas.naBandMax, 0)}`) +
         (b.bonus > 0
-          ? `  ·  + bonus ${n(b.bonus)} (maks ${n(kelas.naBandMax, 0)}) = ${n(b.nilaiAkhir)}`
+          ? `  ·  + bonus ${n(b.bonus)} (maks ${naTanpaRentang ? 100 : n(kelas.naBandMax, 0)}) = ${n(b.nilaiAkhir)}`
           : ""),
       nilai: String(b.raport),
       aksen: true,

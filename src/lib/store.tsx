@@ -43,9 +43,12 @@ type Antrean =
   | { tabel: 'nilai_komponen'; siswaId: string; komponenId: string; skor: number }
   | { tabel: 'nilai_asesmen'; siswaId: string; asesmenId: string; butir: ButirAsesmen }
   | { tabel: 'nilai_tambahan'; siswaId: string; tambahan: Tambahan }
-  | { tabel: 'komponen'; komponenId: string; bandMin: number; bandMax: number }
-  | { tabel: 'asesmen'; asesmenId: string; kolom: { mode?: ModeAsesmen; band_min?: number; band_max?: number } }
-  | { tabel: 'kelas'; kelasId: string; kolom: Record<string, number | string> }
+  | { tabel: 'komponen'; komponenId: string; kolom: KolomKomponen }
+  | { tabel: 'asesmen'; asesmenId: string; kolom: KolomAsesmen }
+  | { tabel: 'kelas'; kelasId: string; kolom: Record<string, number | string | boolean> }
+
+type KolomKomponen = { band_min?: number; band_max?: number; rentang_aktif?: boolean }
+type KolomAsesmen = KolomKomponen & { mode?: ModeAsesmen }
 
 type Nilai = {
   kelas: Kelas
@@ -60,6 +63,9 @@ type Nilai = {
   setModeAsesmen: (asesmenId: string, mode: ModeAsesmen) => void
   setBand: (komponenId: string, bandMin: number, bandMax: number) => void
   setBandAsesmen: (asesmenId: string, bandMin: number, bandMax: number) => void
+  /** Nyalakan/matikan rescale kolom; band tidak disentuh. */
+  setRentangAktif: (komponenId: string, aktif: boolean) => void
+  setRentangAktifAsesmen: (asesmenId: string, aktif: boolean) => void
   setPengaturan: (p: Partial<PengaturanKelas>) => void
   /** Salin KKTP + bobot kelas aktif ke kelas lain di grup (state lokal saja). */
   salinPengaturan: (kelasIds: string[]) => void
@@ -71,8 +77,8 @@ export type PengaturanKelas = {
   bobot: Partial<Bobot>
   naBandMin: number
   naBandMax: number
+  naRentangAktif: boolean
   sumberMinMaks: SumberMinMaks
-  totalPertemuan: number
 }
 
 const Konteks = createContext<Nilai | null>(null)
@@ -174,6 +180,7 @@ export function PenyediaKelas({
               hadir: t.tambahan.hadir,
               sakit: t.tambahan.sakit,
               izin: t.tambahan.izin,
+              alpa: t.tambahan.alpa,
               keaktifan: t.tambahan.keaktifan,
               updated_at: new Date().toISOString(),
             })),
@@ -183,7 +190,7 @@ export function PenyediaKelas({
       ...kmp.map((t) =>
         supabase
           .from('komponen')
-          .update({ band_min: t.bandMin, band_max: t.bandMax })
+          .update(t.kolom)
           .eq('id', t.komponenId),
       ),
       ...kls.map((t) => supabase.from('kelas').update(t.kolom).eq('id', t.kelasId)),
@@ -207,10 +214,20 @@ export function PenyediaKelas({
   // Mode dan rentang asesmen berbagi satu tugas per asesmen; digabung supaya
   // perubahan yang satu tidak menimpa yang lain sebelum tersimpan.
   const jadwalkanAsesmen = useCallback(
-    (asesmenId: string, kolom: { mode?: ModeAsesmen; band_min?: number; band_max?: number }) => {
+    (asesmenId: string, kolom: KolomAsesmen) => {
       const sebelumnya = antrean.current.get(`as:${asesmenId}`)
       const gabung = sebelumnya?.tabel === 'asesmen' ? { ...sebelumnya.kolom, ...kolom } : kolom
       jadwalkan(`as:${asesmenId}`, { tabel: 'asesmen', asesmenId, kolom: gabung })
+    },
+    [jadwalkan],
+  )
+
+  // Sama untuk komponen: band dan centang rentang berbagi satu tugas.
+  const jadwalkanKomponen = useCallback(
+    (komponenId: string, kolom: KolomKomponen) => {
+      const sebelumnya = antrean.current.get(`kmp:${komponenId}`)
+      const gabung = sebelumnya?.tabel === 'komponen' ? { ...sebelumnya.kolom, ...kolom } : kolom
+      jadwalkan(`kmp:${komponenId}`, { tabel: 'komponen', komponenId, kolom: gabung })
     },
     [jadwalkan],
   )
@@ -349,16 +366,38 @@ export function PenyediaKelas({
           c.id === komponenId ? { ...c, bandMin, bandMax } : c,
         ),
       }))
-      jadwalkan(`kmp:${komponenId}`, { tabel: 'komponen', komponenId, bandMin, bandMax })
+      jadwalkanKomponen(komponenId, { band_min: bandMin, band_max: bandMax })
     },
-    [jadwalkan, ubahAktif],
+    [jadwalkanKomponen, ubahAktif],
+  )
+
+  const setRentangAktif = useCallback(
+    (komponenId: string, aktif: boolean) => {
+      ubahAktif((k) => ({
+        ...k,
+        komponen: k.komponen.map((c) => (c.id === komponenId ? { ...c, rentangAktif: aktif } : c)),
+      }))
+      jadwalkanKomponen(komponenId, { rentang_aktif: aktif })
+    },
+    [jadwalkanKomponen, ubahAktif],
+  )
+
+  const setRentangAktifAsesmen = useCallback(
+    (asesmenId: string, aktif: boolean) => {
+      ubahAktif((k) => ({
+        ...k,
+        asesmen: k.asesmen.map((a) => (a.id === asesmenId ? { ...a, rentangAktif: aktif } : a)),
+      }))
+      jadwalkanAsesmen(asesmenId, { rentang_aktif: aktif })
+    },
+    [jadwalkanAsesmen, ubahAktif],
   )
 
   const setPengaturan = useCallback(
     (p: Partial<PengaturanKelas>) => {
       ubahAktif((k) => ({ ...k, ...p, bobot: { ...k.bobot, ...p.bobot } }))
 
-      const kolom: Record<string, number | string> = {}
+      const kolom: Record<string, number | string | boolean> = {}
       if (p.kktp !== undefined) kolom.kktp = p.kktp
       if (p.bobot?.formatif !== undefined) kolom.bobot_formatif = p.bobot.formatif
       if (p.bobot?.sumatif !== undefined) kolom.bobot_sumatif = p.bobot.sumatif
@@ -367,8 +406,8 @@ export function PenyediaKelas({
       if (p.bobot?.kehadiran !== undefined) kolom.bobot_kehadiran = p.bobot.kehadiran
       if (p.naBandMin !== undefined) kolom.na_band_min = p.naBandMin
       if (p.naBandMax !== undefined) kolom.na_band_max = p.naBandMax
+      if (p.naRentangAktif !== undefined) kolom.na_rentang_aktif = p.naRentangAktif
       if (p.sumberMinMaks !== undefined) kolom.sumber_minmaks = p.sumberMinMaks
-      if (p.totalPertemuan !== undefined) kolom.total_pertemuan = p.totalPertemuan
 
       // Digabung per-kolom supaya menggeser penggeser bobot tidak menumpuk tugas.
       const sebelumnya = antrean.current.get(`kls:${aktifId}`)
@@ -416,10 +455,12 @@ export function PenyediaKelas({
       setModeAsesmen,
       setBand,
       setBandAsesmen,
+      setRentangAktif,
+      setRentangAktifAsesmen,
       setPengaturan,
       salinPengaturan,
     }),
-    [kelas, grup, semuaKelas, hasil, status, setSkor, setButir, setTambahan, setModeAsesmen, setBand, setBandAsesmen, setPengaturan, salinPengaturan],
+    [kelas, grup, semuaKelas, hasil, status, setSkor, setButir, setTambahan, setModeAsesmen, setBand, setBandAsesmen, setRentangAktif, setRentangAktifAsesmen, setPengaturan, salinPengaturan],
   )
 
   return <Konteks.Provider value={nilai}>{children}</Konteks.Provider>

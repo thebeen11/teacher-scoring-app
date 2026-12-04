@@ -15,20 +15,10 @@ import type { Bobot } from '@/lib/nilai'
 
 export type HasilAksi = { galat: string } | undefined
 
-// Nilai bawaan diambil dari workbook VIII A: band formatif 80–100 seragam,
-// band nilai sumatif berbeda-beda tiap kolom.
-const BAND_FORMATIF: [number, number][] = [
-  [80, 100],
-  [80, 100],
-  [80, 100],
-  [80, 100],
-]
-const BAND_LINGKUP: [number, number][] = [
-  [80, 96],
-  [78, 98],
-  [78, 98],
-  [80, 100],
-]
+// Kelas baru dimulai dengan satu bab per jenis; guru menambah bab sendiri.
+// Band diambil dari kolom pertama workbook VIII A.
+const BAND_FORMATIF: [number, number][] = [[80, 100]]
+const BAND_LINGKUP: [number, number][] = [[80, 96]]
 
 function uraikanRoster(teks: string) {
   return teks

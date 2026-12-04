@@ -224,7 +224,9 @@ export default function HalamanDasbor() {
             <div>
               <div className="mikro">RENTANG RAPORT</div>
               <div className="text-[1.125rem] font-bold mt-[3px] angka">
-                {n(kelas.naBandMin, 0)}–{n(kelas.naBandMax, 0)}
+                {kelas.naRentangAktif === false
+                  ? "nonaktif"
+                  : `${n(kelas.naBandMin, 0)}–${n(kelas.naBandMax, 0)}`}
               </div>
             </div>
           </div>

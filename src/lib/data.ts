@@ -30,10 +30,10 @@ type BarisKelas = {
   bobot_tengah: number
   bobot_akhir: number
   bobot_kehadiran: number | null
+  na_rentang_aktif?: boolean | null
   na_band_min: number
   na_band_max: number
   sumber_minmaks: 'kelas' | 'sekolah'
-  total_pertemuan: number | null
 }
 
 export type Mapel = { id: string; nama: string }
@@ -71,13 +71,13 @@ function rakitKelas(
     },
     naBandMin: Number(k.na_band_min),
     naBandMax: Number(k.na_band_max),
+    naRentangAktif: k.na_rentang_aktif !== false,
     sumberMinMaks: k.sumber_minmaks,
     siswa,
     komponen,
     asesmen,
     skorKomponen,
     skorAsesmen,
-    totalPertemuan: Number(k.total_pertemuan ?? 0),
     skorTambahan,
   }
 }
@@ -106,12 +106,15 @@ export async function muatGrup(kelasId: string): Promise<GrupKelas | null> {
 
   const [{ data: mapel }, hasilKelas] = await Promise.all([
     supabase.from('mapel').select('id, nama').eq('id', fokus.mapel_id).maybeSingle(),
-    kueriKelas(`${KOLOM_KELAS}, bobot_kehadiran, total_pertemuan`),
+    kueriKelas(`${KOLOM_KELAS}, bobot_kehadiran, na_rentang_aktif`),
   ])
-  // Sebelum migrasi nilai_tambahan dijalankan, kedua kolom itu belum ada dan
-  // kueri gagal total — jangan sampai seluruh halaman kelas jadi 404.
+  // Sebelum migrasi bobot_kehadiran / rentang_aktif dijalankan, kolomnya belum
+  // ada dan kueri gagal total — jangan sampai seluruh halaman kelas jadi 404.
   let kelasRows = hasilKelas.data
-  if (hasilKelas.error) kelasRows = (await kueriKelas(KOLOM_KELAS)).data
+  if (hasilKelas.error) {
+    const cadangan = await kueriKelas(`${KOLOM_KELAS}, bobot_kehadiran`)
+    kelasRows = cadangan.error ? (await kueriKelas(KOLOM_KELAS)).data : cadangan.data
+  }
 
   if (!mapel || !kelasRows?.length) return null
 
@@ -170,6 +173,7 @@ export async function muatGrup(kelasId: string): Promise<GrupKelas | null> {
       hadir: Number(r.hadir ?? 0),
       sakit: Number(r.sakit ?? 0),
       izin: Number(r.izin ?? 0),
+      alpa: Number(r.alpa ?? 0),
       keaktifan: Number(r.keaktifan ?? 0),
     }
   }
@@ -192,6 +196,8 @@ export async function muatGrup(kelasId: string): Promise<GrupKelas | null> {
       indukId: c.induk_id ?? null,
       bandMin: Number(c.band_min),
       bandMax: Number(c.band_max),
+      // Sebelum migrasi rentang_aktif kolomnya absen: anggap aktif.
+      rentangAktif: c.rentang_aktif !== false,
     }))
 
     const urutanAsesmen = { ASTS: 0, ASAS: 1, ASAT: 2 } as const
@@ -205,6 +211,7 @@ export async function muatGrup(kelasId: string): Promise<GrupKelas | null> {
         bobotC: Number(a.bobot_c),
         bandMin: Number(a.band_min ?? 80),
         bandMax: Number(a.band_max ?? 100),
+        rentangAktif: a.rentang_aktif !== false,
       }))
       .sort((x, y) => urutanAsesmen[x.jenis] - urutanAsesmen[y.jenis])
 

@@ -60,6 +60,8 @@ export default function HalamanDaftar() {
               onUbah={(mn, mx) =>
                 setPengaturan({ naBandMin: mn, naBandMax: mx })
               }
+              aktif={kelas.naRentangAktif !== false}
+              onAktif={(v) => setPengaturan({ naRentangAktif: v })}
             />
             <TombolUnduh jenis="daftar" />
           </>
