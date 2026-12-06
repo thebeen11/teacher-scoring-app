@@ -47,6 +47,7 @@ function kelasUji(): Kelas {
       s1: { a1: { a: 10, b: 5, c: 20, skor: 0 }, a2: { a: 0, b: 0, c: 0, skor: 60 } },
       s2: { a1: { a: 15, b: 8, c: 25, skor: 0 }, a2: { a: 0, b: 0, c: 0, skor: 90 } },
     },
+    totalPertemuan: 0,
     skorTambahan: {},
   }
 }

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import fixture from './__fixtures__/viii-a.json'
 import {
   bonusKeaktifan,
-  cekPertemuan,
   hitungAsesmen,
   hitungKehadiran,
   hitungKelas,
@@ -119,6 +118,7 @@ function bangunKelas(): Kelas {
     asesmen,
     skorKomponen,
     skorAsesmen,
+    totalPertemuan: 0,
     skorTambahan: {},
   }
 }
@@ -523,16 +523,11 @@ describe('kelengkapanAsesmen', () => {
 })
 
 describe('nilai tambahan', () => {
-  const t = (hadir: number, sakit: number, izin: number, alpa: number) => ({
-    hadir,
-    sakit,
-    izin,
-    alpa,
-    keaktifan: 0,
-  })
+  const t = (sakit: number, izin: number, alpa: number) => ({ sakit, izin, alpa, keaktifan: 0 })
 
-  it('kehadiran berbobot sesuai contoh spesifikasi: 15 H, 2 S, 1 I, 2 A', () => {
-    const h = hitungKehadiran(t(15, 2, 1, 2))
+  it('kehadiran berbobot sesuai contoh spesifikasi: T 20, 2 S, 1 I, 2 A', () => {
+    const h = hitungKehadiran(t(2, 1, 2), 20)
+    expect(h.hadir).toBe(15)
     expect(h.total).toBe(20)
     expect(h.valid).toBe(true)
     expect(h.nilai).toBeCloseTo(82.5)
@@ -540,47 +535,29 @@ describe('nilai tambahan', () => {
   })
 
   it('total pertemuan 0 belum bisa dinilai', () => {
-    const h = hitungKehadiran(t(0, 0, 0, 0))
+    const h = hitungKehadiran(t(0, 0, 0), 0)
     expect(h.valid).toBe(false)
     expect(h.nilai).toBeNull()
     expect(h.persenHadir).toBeNull()
   })
 
-  it('hanya alpa: total terisi, nilai 0', () => {
-    const h = hitungKehadiran(t(0, 0, 0, 20))
-    expect(h.valid).toBe(true)
-    expect(h.nilai).toBe(0)
+  it('S + I + A melebihi T tidak valid', () => {
+    const h = hitungKehadiran(t(5, 5, 11), 20)
+    expect(h.hadir).toBe(-1)
+    expect(h.valid).toBe(false)
+    expect(h.nilai).toBeNull()
   })
 
-  describe('cekPertemuan', () => {
-    const dasar = bangunKelas()
-    const [a, b, c, d] = dasar.siswa
-    const dengan = (isi: Record<string, ReturnType<typeof t>>): Kelas => ({ ...dasar, skorTambahan: isi })
+  it('tanpa isian: semua pertemuan hadir', () => {
+    const h = hitungKehadiran(t(0, 0, 0), 20)
+    expect(h.hadir).toBe(20)
+    expect(h.nilai).toBe(100)
+  })
 
-    it('semua total sama: tidak ada yang berbeda', () => {
-      const r = cekPertemuan(dengan({ [a.id]: t(18, 1, 1, 0), [b.id]: t(10, 5, 3, 2) }))
-      expect(r.acuan).toBe(20)
-      expect(r.beda.size).toBe(0)
-    })
-
-    it('siswa dengan total menyimpang dari kebanyakan ditandai', () => {
-      const r = cekPertemuan(
-        dengan({ [a.id]: t(20, 0, 0, 0), [b.id]: t(19, 0, 0, 1), [c.id]: t(18, 0, 0, 0) }),
-      )
-      expect(r.acuan).toBe(20)
-      expect([...r.beda]).toEqual([c.id])
-    })
-
-    it('siswa yang belum diisi diabaikan', () => {
-      const r = cekPertemuan(dengan({ [a.id]: t(20, 0, 0, 0), [d.id]: t(0, 0, 0, 0) }))
-      expect(r.beda.size).toBe(0)
-    })
-
-    it('kelas kosong tidak punya acuan', () => {
-      const r = cekPertemuan(dengan({}))
-      expect(r.acuan).toBeNull()
-      expect(r.beda.size).toBe(0)
-    })
+  it('hanya alpa: nilai 0', () => {
+    const h = hitungKehadiran(t(0, 0, 20), 20)
+    expect(h.valid).toBe(true)
+    expect(h.nilai).toBe(0)
   })
 
   it('bonus keaktifan 0,5 per skor, maksimal 10', () => {
@@ -608,7 +585,8 @@ describe('kehadiran di dalam NA', () => {
     const kelas: Kelas = {
       ...dasar,
       bobot: { ...dasar.bobot, kehadiran: 10 },
-      skorTambahan: { [s.id]: { hadir: 15, sakit: 2, izin: 1, alpa: 2, keaktifan: 0 } },
+      totalPertemuan: 20,
+      skorTambahan: { [s.id]: { sakit: 2, izin: 1, alpa: 2, keaktifan: 0 } },
     }
     const peta = hitungBounds(kelas)
     const naLama = hitungSiswa(dasar, s, peta).na
@@ -624,7 +602,7 @@ describe('bonus keaktifan di nilai akhir', () => {
   const denganSkor = (skor: Record<string, number>): Kelas => ({
     ...dasar,
     skorTambahan: Object.fromEntries(
-      Object.entries(skor).map(([id, k]) => [id, { hadir: 0, sakit: 0, izin: 0, alpa: 0, keaktifan: k }]),
+      Object.entries(skor).map(([id, k]) => [id, { sakit: 0, izin: 0, alpa: 0, keaktifan: k }]),
     ),
   })
 

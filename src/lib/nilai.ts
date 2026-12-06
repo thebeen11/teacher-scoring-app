@@ -106,15 +106,17 @@ export type Kelas = {
   skorKomponen: Record<string, Record<string, number>>
   /** siswaId -> asesmenId -> butir A/B/C */
   skorAsesmen: Record<string, Record<string, ButirAsesmen>>
+  /** Total pertemuan semester (T) untuk nilai kehadiran; 0 = belum diisi. */
+  totalPertemuan: number
   /** siswaId -> isian nilai tambahan (kehadiran + keaktifan) */
   skorTambahan: Record<string, Tambahan>
 }
 
 /**
- * Isian mentah nilai tambahan satu siswa. Total pertemuan siswa itu adalah
- * H + S + I + A, dihitung oleh hitungKehadiran().
+ * Isian mentah nilai tambahan satu siswa. Hadir tidak ada di sini: ia selalu
+ * T − S − I − A, dihitung oleh hitungKehadiran().
  */
-export type Tambahan = { hadir: number; sakit: number; izin: number; alpa: number; keaktifan: number }
+export type Tambahan = { sakit: number; izin: number; alpa: number; keaktifan: number }
 
 export type Rentang = readonly [number, number]
 
@@ -197,7 +199,6 @@ export function butirMentah(kelas: Kelas, siswaId: string, asesmenId: string): B
 export function tambahanMentah(kelas: Kelas, siswaId: string): Tambahan {
   const t = kelas.skorTambahan?.[siswaId]
   return {
-    hadir: angka(t?.hadir),
     sakit: angka(t?.sakit),
     izin: angka(t?.izin),
     alpa: angka(t?.alpa),
@@ -208,9 +209,11 @@ export function tambahanMentah(kelas: Kelas, siswaId: string): Tambahan {
 // --------------------------------------------------------- nilai tambahan --
 
 export type HasilKehadiran = {
-  /** Total pertemuan siswa ini: H + S + I + A. */
+  /** T − S − I − A; negatif bila isian melebihi total pertemuan. */
+  hadir: number
+  /** Total pertemuan kelas (T). */
   total: number
-  /** Total > 0. */
+  /** T > 0 dan S + I + A ≤ T. */
   valid: boolean
   /** Skor kehadiran berbobot (H 1 · S 0,5 · I 0,5 · A 0); null bila tidak valid. */
   nilai: number | null
@@ -219,50 +222,24 @@ export type HasilKehadiran = {
 }
 
 /**
- * NH = (H + 0,5·S + 0,5·I) ÷ T × 100, dengan T = H + S + I + A.
+ * NH = (H + 0,5·S + 0,5·I) ÷ T × 100, dengan H = T − S − I − A.
  *
  * Ini skor berbobot, bukan persentase hadir — sakit dan izin tetap memberi
  * separuh kredit. Persentase hadir aktual dihitung terpisah supaya keduanya
  * tidak tertukar di layar. Tidak dibulatkan: pembulatan hanya di nilai akhir.
  */
-export function hitungKehadiran(t: Tambahan): HasilKehadiran {
-  const T = t.hadir + t.sakit + t.izin + t.alpa
-  const valid = T > 0
-  if (!valid) return { total: T, valid, nilai: null, persenHadir: null }
+export function hitungKehadiran(t: Tambahan, totalPertemuan: number): HasilKehadiran {
+  const T = angka(totalPertemuan)
+  const hadir = T - t.sakit - t.izin - t.alpa
+  const valid = T > 0 && hadir >= 0
+  if (!valid) return { hadir, total: T, valid, nilai: null, persenHadir: null }
   return {
+    hadir,
     total: T,
     valid,
-    nilai: ((t.hadir + 0.5 * t.sakit + 0.5 * t.izin) / T) * 100,
-    persenHadir: (t.hadir / T) * 100,
+    nilai: ((hadir + 0.5 * t.sakit + 0.5 * t.izin) / T) * 100,
+    persenHadir: (hadir / T) * 100,
   }
-}
-
-/**
- * Total pertemuan tiap siswa semestinya sama dalam satu kelas. Acuan adalah
- * total yang paling banyak dipakai (seri: yang terbesar); siswa yang belum
- * diisi sama sekali (total 0) diabaikan. `beda` berisi siswa yang totalnya
- * menyimpang dari acuan — hanya untuk peringatan, nilainya tetap dihitung.
- */
-export function cekPertemuan(kelas: Kelas): { acuan: number | null; beda: Set<string> } {
-  const total = new Map<string, number>()
-  const frek = new Map<number, number>()
-  for (const s of kelas.siswa) {
-    const T = hitungKehadiran(tambahanMentah(kelas, s.id)).total
-    if (T <= 0) continue
-    total.set(s.id, T)
-    frek.set(T, (frek.get(T) ?? 0) + 1)
-  }
-  let acuan: number | null = null
-  let maks = 0
-  for (const [T, f] of frek) {
-    if (f > maks || (f === maks && acuan !== null && T > acuan)) {
-      acuan = T
-      maks = f
-    }
-  }
-  const beda = new Set<string>()
-  for (const [id, T] of total) if (T !== acuan) beda.add(id)
-  return { acuan, beda }
 }
 
 /** Bonus maksimum keaktifan. */
@@ -479,9 +456,9 @@ export function hitungSiswa(kelas: Kelas, siswa: Siswa, peta: PetaBounds): Hasil
   const rtTengah = tengah.length ? mean(tengah.map((a) => a.nilai)) : null
   const rtAkhir = akhir.length ? mean(akhir.map((a) => a.nilai)) : null
 
-  // Kehadiran yang belum diisi (total pertemuan 0) keluar dari NA seperti
-  // bagian yang tidak ada — bukan terbaca nol.
-  const kehadiran = hitungKehadiran(tambahanMentah(kelas, siswa.id))
+  // Kehadiran yang belum bisa dihitung (total pertemuan 0, atau isian melebihi
+  // T) keluar dari NA seperti bagian yang tidak ada — bukan terbaca nol.
+  const kehadiran = hitungKehadiran(tambahanMentah(kelas, siswa.id), kelas.totalPertemuan)
 
   const na = hitungNA(kelas.bobot, {
     formatif: formatif.length ? rtF : null,

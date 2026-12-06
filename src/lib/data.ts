@@ -34,6 +34,7 @@ type BarisKelas = {
   na_band_min: number
   na_band_max: number
   sumber_minmaks: 'kelas' | 'sekolah'
+  total_pertemuan?: number | null
 }
 
 export type Mapel = { id: string; nama: string }
@@ -78,6 +79,7 @@ function rakitKelas(
     asesmen,
     skorKomponen,
     skorAsesmen,
+    totalPertemuan: Number(k.total_pertemuan ?? 0),
     skorTambahan,
   }
 }
@@ -106,14 +108,18 @@ export async function muatGrup(kelasId: string): Promise<GrupKelas | null> {
 
   const [{ data: mapel }, hasilKelas] = await Promise.all([
     supabase.from('mapel').select('id, nama').eq('id', fokus.mapel_id).maybeSingle(),
-    kueriKelas(`${KOLOM_KELAS}, bobot_kehadiran, na_rentang_aktif`),
+    kueriKelas(`${KOLOM_KELAS}, bobot_kehadiran, na_rentang_aktif, total_pertemuan`),
   ])
-  // Sebelum migrasi bobot_kehadiran / rentang_aktif dijalankan, kolomnya belum
-  // ada dan kueri gagal total — jangan sampai seluruh halaman kelas jadi 404.
+  // Sebelum migrasi bobot_kehadiran / rentang_aktif / total_pertemuan
+  // dijalankan, kolomnya belum ada dan kueri gagal total — jangan sampai
+  // seluruh halaman kelas jadi 404. Coba lagi dengan kolom yang makin sedikit.
   let kelasRows = hasilKelas.data
   if (hasilKelas.error) {
-    const cadangan = await kueriKelas(`${KOLOM_KELAS}, bobot_kehadiran`)
-    kelasRows = cadangan.error ? (await kueriKelas(KOLOM_KELAS)).data : cadangan.data
+    for (const tambahan of [', bobot_kehadiran, na_rentang_aktif', ', bobot_kehadiran', '']) {
+      const cadangan = await kueriKelas(`${KOLOM_KELAS}${tambahan}`)
+      kelasRows = cadangan.data
+      if (!cadangan.error) break
+    }
   }
 
   if (!mapel || !kelasRows?.length) return null
@@ -170,7 +176,6 @@ export async function muatGrup(kelasId: string): Promise<GrupKelas | null> {
   const skorTambahanGlobal: Kelas['skorTambahan'] = {}
   for (const r of ntRows ?? []) {
     skorTambahanGlobal[r.siswa_id] = {
-      hadir: Number(r.hadir ?? 0),
       sakit: Number(r.sakit ?? 0),
       izin: Number(r.izin ?? 0),
       alpa: Number(r.alpa ?? 0),

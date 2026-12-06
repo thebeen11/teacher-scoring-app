@@ -88,8 +88,8 @@ export default function HalamanSiswa() {
       label: "Kehadiran, kredit H 1 · S 0,5 · I 0,5 · A 0",
       detail:
         b.kehadiran.total > 0
-          ? `H ${t.hadir} · S ${t.sakit} · I ${t.izin} · A ${t.alpa} dari ${b.kehadiran.total} pertemuan`
-          : "Kehadiran belum diisi",
+          ? `H ${b.kehadiran.hadir} · S ${t.sakit} · I ${t.izin} · A ${t.alpa} dari ${b.kehadiran.total} pertemuan`
+          : "Total pertemuan belum diisi",
       nilai: b.kehadiran.nilai === null ? "—" : n(b.kehadiran.nilai),
     },
     {

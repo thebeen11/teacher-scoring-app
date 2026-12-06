@@ -79,6 +79,7 @@ export type PengaturanKelas = {
   naBandMax: number
   naRentangAktif: boolean
   sumberMinMaks: SumberMinMaks
+  totalPertemuan: number
 }
 
 const Konteks = createContext<Nilai | null>(null)
@@ -177,7 +178,6 @@ export function PenyediaKelas({
         ? supabase.from('nilai_tambahan').upsert(
             nt.map((t) => ({
               siswa_id: t.siswaId,
-              hadir: t.tambahan.hadir,
               sakit: t.tambahan.sakit,
               izin: t.tambahan.izin,
               alpa: t.tambahan.alpa,
@@ -408,6 +408,7 @@ export function PenyediaKelas({
       if (p.naBandMax !== undefined) kolom.na_band_max = p.naBandMax
       if (p.naRentangAktif !== undefined) kolom.na_rentang_aktif = p.naRentangAktif
       if (p.sumberMinMaks !== undefined) kolom.sumber_minmaks = p.sumberMinMaks
+      if (p.totalPertemuan !== undefined) kolom.total_pertemuan = p.totalPertemuan
 
       // Digabung per-kolom supaya menggeser penggeser bobot tidak menumpuk tugas.
       const sebelumnya = antrean.current.get(`kls:${aktifId}`)
